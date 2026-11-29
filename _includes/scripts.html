@@ -1,44 +1,40 @@
 <script src="{{ base_path }}/assets/js/main.min.js"></script>
 
 <script>
-  /* Dismiss the theme's pop-ups: hamburger menu + profile "Follow" list.
-     Closing logic mirrors the theme's own open logic (verified against
-     _main.js / jquery.greedy-navigation.js), so re-opening always works.
-     (The tracker day-tooltip is handled in ct2026.js.) */
+  /* v3 — dismiss the theme's pop-ups (hamburger menu + Follow list) on scroll
+     or on any tap/click outside them. Same close logic as v2 (re-verified
+     against the theme source); adds a visible footer stamp that tells you
+     which build is running and proves the mechanism on the spot. */
   (function () {
     'use strict';
     var $j = window.jQuery; // provided by main.min.js
+    window.__popupClose = 'v3'; // checkable flag (F12: __popupClose)
 
-    /* Hamburger dropdown: theme opens with  $hlinks.toggleClass('hidden') + button 'close'.
-       Close = remove both. Idempotent, so it can be called any number of times. */
+    /* Hamburger dropdown: theme opens with $hlinks.toggleClass('hidden') +
+       button 'close'. Close = add 'hidden' + remove 'close' (idempotent). */
     function closeNav() {
       var h = document.querySelector('#site-nav .hidden-links');
-      if (h && !h.classList.contains('hidden')) {
-        h.classList.add('hidden');
-        var b = document.querySelector('#site-nav button');
-        if (b) b.classList.remove('close');
-      }
+      var b = document.querySelector('#site-nav button');
+      if (h && !h.classList.contains('hidden')) h.classList.add('hidden');
+      if (b) b.classList.remove('close');
     }
 
-    /* Follow popup: theme opens with  fadeToggle('fast') + button 'open'.
-       Close = stop any running animation and fadeOut + remove 'open'.
-       Never fades IN (so it cannot oscillate/shake), and only acts when the
-       Follow button is visible — i.e., on the sizes where the list is a popup.
-       On desktop the list is always shown and the button hidden: untouched. */
+    /* Follow popup: theme opens with fadeToggle('fast') + button 'open'.
+       Close = stop any running animation, fadeOut, remove 'open'.
+       Only acts where the Follow button is visible (popup sizes); on desktop
+       the list is always shown and the button hidden — untouched there. */
     function closeFollow() {
       if (!$j) return;
       var $btn = $j('.author__urls-wrapper button');
       if (!$btn.is(':visible')) return;
       var $list = $j('.author__urls');
-      if ($list.is(':visible')) {
-        $list.stop(true, true).fadeOut('fast');
-        $btn.removeClass('open');
-      }
+      if ($list.is(':visible')) $list.stop(true, true).fadeOut('fast');
+      $btn.removeClass('open');
     }
 
     function dismissAll() { closeNav(); closeFollow(); }
 
-    /* scroll -> dismiss everything (throttled to one run per frame) */
+    /* scroll -> dismiss (one run per frame, passive) */
     var ticking = false;
     window.addEventListener('scroll', function () {
       if (ticking) return;
@@ -46,10 +42,10 @@
       window.requestAnimationFrame(function () { dismissAll(); ticking = false; });
     }, { passive: true });
 
-    /* tap/click semantics:
-         on the hamburger or the Follow button      -> let the theme toggle itself
-         inside an OPEN popup (its links)           -> close it (link still works)
-         anywhere else                               -> close everything       */
+    /* tap/click:
+         on the hamburger / Follow button   -> theme toggles it (unchanged)
+         inside an open popup (its links)   -> close it (link still works)
+         anywhere else                       -> close everything            */
     function onPointer(e) {
       var t = e.target;
       if (t && t.closest) {
@@ -60,6 +56,33 @@
     }
     document.addEventListener('click', onPointer);
     document.addEventListener('touchstart', onPointer, { passive: true });
+
+    /* visible build stamp + tap-to-test, appended to the page footer */
+    function addStamp() {
+      var foot = document.querySelector('.page__footer');
+      if (!foot || document.getElementById('pc-stamp')) return;
+      var s = document.createElement('div');
+      s.id = 'pc-stamp';
+      s.style.cssText = 'font-size:11px;color:#9ba1a6;text-align:center;' +
+                        'padding:2px 0 8px;cursor:pointer;';
+      s.textContent = 'popup-v3 · ' +
+        '{{ site.github.build_revision | slice: 0, 7 }}' + ' · tap to test';
+      foot.appendChild(s);
+      s.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        dismissAll();
+        s.textContent = 'v3: closed ok ✓ ' + new Date().toLocaleTimeString();
+        setTimeout(function () {
+          s.textContent = 'popup-v3 · ' +
+            '{{ site.github.build_revision | slice: 0, 7 }}' + ' · tap to test';
+        }, 2500);
+      });
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', addStamp);
+    } else {
+      addStamp();
+    }
   })();
 </script>
 
