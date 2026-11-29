@@ -1,42 +1,44 @@
 <script src="{{ base_path }}/assets/js/main.min.js"></script>
 
 <script>
-  /* Close the theme's pop-up menus when the page scrolls, or when the user
-     taps/clicks anywhere outside of them. (The day-tooltip is handled in
-     ct2026.js, which already unpins on scroll and on any click.) */
+  /* Dismiss the theme's pop-ups: hamburger menu + profile "Follow" list.
+     Closing logic mirrors the theme's own open logic (verified against
+     _main.js / jquery.greedy-navigation.js), so re-opening always works.
+     (The tracker day-tooltip is handled in ct2026.js.) */
   (function () {
     'use strict';
+    var $j = window.jQuery; // provided by main.min.js
 
-    /* Top-nav (hamburger) dropdown: force the theme's 'hidden' class on.
-       Idempotent, so it can never oscillate. */
+    /* Hamburger dropdown: theme opens with  $hlinks.toggleClass('hidden') + button 'close'.
+       Close = remove both. Idempotent, so it can be called any number of times. */
     function closeNav() {
-      var nav = document.querySelector('.greedy-nav');
-      if (!nav) return;
-      var drop = nav.querySelector('.hidden-links');
-      if (drop && !drop.classList.contains('hidden')) drop.classList.add('hidden');
-      nav.classList.remove('close');
+      var h = document.querySelector('#site-nav .hidden-links');
+      if (h && !h.classList.contains('hidden')) {
+        h.classList.add('hidden');
+        var b = document.querySelector('#site-nav button');
+        if (b) b.classList.remove('close');
+      }
     }
 
-    /* Profile 'Follow' popup: only a popup on small screens (on desktop the
-       list is always visible, so we never touch it there). Uses the theme's
-       own toggle, latched so it fires at most once per open-observation —
-       calling it every scroll frame was what made the button shake. */
+    /* Follow popup: theme opens with  fadeToggle('fast') + button 'open'.
+       Close = stop any running animation and fadeOut + remove 'open'.
+       Never fades IN (so it cannot oscillate/shake), and only acts when the
+       Follow button is visible — i.e., on the sizes where the list is a popup.
+       On desktop the list is always shown and the button hidden: untouched. */
     function closeFollow() {
-      if (!window.matchMedia('(max-width: 924px)').matches) return;
-      var au = document.querySelector('.author__urls');
-      if (!au || getComputedStyle(au).display === 'none') return;
-      var btn = document.querySelector('.author__urls-wrapper button');
-      if (!btn) return;
-      var now = Date.now();
-      if (now - (closeFollow._last || 0) > 400) {
-        closeFollow._last = now;
-        btn.click();
+      if (!$j) return;
+      var $btn = $j('.author__urls-wrapper button');
+      if (!$btn.is(':visible')) return;
+      var $list = $j('.author__urls');
+      if ($list.is(':visible')) {
+        $list.stop(true, true).fadeOut('fast');
+        $btn.removeClass('open');
       }
     }
 
     function dismissAll() { closeNav(); closeFollow(); }
 
-    /* scroll -> dismiss (throttled to one run per frame, passive) */
+    /* scroll -> dismiss everything (throttled to one run per frame) */
     var ticking = false;
     window.addEventListener('scroll', function () {
       if (ticking) return;
@@ -44,12 +46,15 @@
       window.requestAnimationFrame(function () { dismissAll(); ticking = false; });
     }, { passive: true });
 
-    /* tap/click anywhere OUTSIDE the two controls -> dismiss */
+    /* tap/click semantics:
+         on the hamburger or the Follow button      -> let the theme toggle itself
+         inside an OPEN popup (its links)           -> close it (link still works)
+         anywhere else                               -> close everything       */
     function onPointer(e) {
       var t = e.target;
       if (t && t.closest) {
-        if (t.closest('.greedy-nav')) return;          // tapped the nav itself
-        if (t.closest('.author__urls-wrapper')) return; // tapped the Follow control
+        if (t.closest('#site-nav button') || t.closest('.author__urls-wrapper button')) return;
+        if (t.closest('#site-nav .hidden-links') || t.closest('.author__urls')) { dismissAll(); return; }
       }
       dismissAll();
     }
