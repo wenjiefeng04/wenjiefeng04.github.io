@@ -1,34 +1,60 @@
 <script src="{{ base_path }}/assets/js/main.min.js"></script>
 
 <script>
-  /* Close the theme's pop-up menus as soon as the page scrolls.
-     Uses the theme's own toggle mechanism so re-opening still works. */
+  /* Close the theme's pop-up menus when the page scrolls, or when the user
+     taps/clicks anywhere outside of them. (The day-tooltip is handled in
+     ct2026.js, which already unpins on scroll and on any click.) */
   (function () {
     'use strict';
-    function closeThemePopups() {
-      /* 1) Top nav menu (greedy-nav) dropdown */
+
+    /* Top-nav (hamburger) dropdown: force the theme's 'hidden' class on.
+       Idempotent, so it can never oscillate. */
+    function closeNav() {
       var nav = document.querySelector('.greedy-nav');
-      if (nav) {
-        var drop = nav.querySelector('.hidden-links');
-        if (drop && !drop.classList.contains('hidden')) drop.classList.add('hidden');
-        nav.classList.remove('close');
-      }
-      /* 2) Profile "Follow" dropdown — only where it is a popup (width < 925px).
-         On desktop the profile list is always visible, so we never touch it there. */
-      if (window.matchMedia('(max-width: 924px)').matches) {
-        var au = document.querySelector('.author__urls');
-        if (au && getComputedStyle(au).display !== 'none') {
-          var btn = document.querySelector('.author__urls-wrapper button');
-          if (btn) btn.click();   /* the theme's own toggle -> closes cleanly, re-open works */
-        }
+      if (!nav) return;
+      var drop = nav.querySelector('.hidden-links');
+      if (drop && !drop.classList.contains('hidden')) drop.classList.add('hidden');
+      nav.classList.remove('close');
+    }
+
+    /* Profile 'Follow' popup: only a popup on small screens (on desktop the
+       list is always visible, so we never touch it there). Uses the theme's
+       own toggle, latched so it fires at most once per open-observation —
+       calling it every scroll frame was what made the button shake. */
+    function closeFollow() {
+      if (!window.matchMedia('(max-width: 924px)').matches) return;
+      var au = document.querySelector('.author__urls');
+      if (!au || getComputedStyle(au).display === 'none') return;
+      var btn = document.querySelector('.author__urls-wrapper button');
+      if (!btn) return;
+      var now = Date.now();
+      if (now - (closeFollow._last || 0) > 400) {
+        closeFollow._last = now;
+        btn.click();
       }
     }
+
+    function dismissAll() { closeNav(); closeFollow(); }
+
+    /* scroll -> dismiss (throttled to one run per frame, passive) */
     var ticking = false;
     window.addEventListener('scroll', function () {
       if (ticking) return;
       ticking = true;
-      window.requestAnimationFrame(function () { closeThemePopups(); ticking = false; });
+      window.requestAnimationFrame(function () { dismissAll(); ticking = false; });
     }, { passive: true });
+
+    /* tap/click anywhere OUTSIDE the two controls -> dismiss */
+    function onPointer(e) {
+      var t = e.target;
+      if (t && t.closest) {
+        if (t.closest('.greedy-nav')) return;          // tapped the nav itself
+        if (t.closest('.author__urls-wrapper')) return; // tapped the Follow control
+      }
+      dismissAll();
+    }
+    document.addEventListener('click', onPointer);
+    document.addEventListener('touchstart', onPointer, { passive: true });
   })();
 </script>
 
