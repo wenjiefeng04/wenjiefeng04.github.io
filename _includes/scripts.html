@@ -1,14 +1,15 @@
 <script src="{{ base_path }}/assets/js/main.min.js"></script>
 
 <script>
-  /* v3 — dismiss the theme's pop-ups (hamburger menu + Follow list) on scroll
-     or on any tap/click outside them. Same close logic as v2 (re-verified
-     against the theme source); adds a visible footer stamp that tells you
-     which build is running and proves the mechanism on the spot. */
+  /* v4 — bulletproof self-reporting badge + pop-up dismissal.
+     ALWAYS shows a badge bottom-right:
+       green  "popup-v4"          -> close-on-scroll/tap is LIVE
+       red    "v4 ERROR: <msg>"  -> a JS error; paste the text to me
+     If you see NOTHING at all -> you're viewing an OLD cached build, not v4. */
   (function () {
     'use strict';
-    var $j = window.jQuery; // provided by main.min.js
-    window.__popupClose = 'v3'; // checkable flag (F12: __popupClose)
+    var $j = window.jQuery; // from main.min.js
+    window.__pc = 'v4';     // checkable in F12 console
 
     /* Hamburger dropdown: theme opens with $hlinks.toggleClass('hidden') +
        button 'close'. Close = add 'hidden' + remove 'close' (idempotent). */
@@ -18,11 +19,9 @@
       if (h && !h.classList.contains('hidden')) h.classList.add('hidden');
       if (b) b.classList.remove('close');
     }
-
     /* Follow popup: theme opens with fadeToggle('fast') + button 'open'.
-       Close = stop any running animation, fadeOut, remove 'open'.
-       Only acts where the Follow button is visible (popup sizes); on desktop
-       the list is always shown and the button hidden — untouched there. */
+       Close = stop any running animation, fadeOut, remove 'open'. Only where
+       the Follow button is visible (popup sizes); desktop list untouched. */
     function closeFollow() {
       if (!$j) return;
       var $btn = $j('.author__urls-wrapper button');
@@ -31,7 +30,6 @@
       if ($list.is(':visible')) $list.stop(true, true).fadeOut('fast');
       $btn.removeClass('open');
     }
-
     function dismissAll() { closeNav(); closeFollow(); }
 
     /* scroll -> dismiss (one run per frame, passive) */
@@ -57,31 +55,31 @@
     document.addEventListener('click', onPointer);
     document.addEventListener('touchstart', onPointer, { passive: true });
 
-    /* visible build stamp + tap-to-test, appended to the page footer */
-    function addStamp() {
-      var foot = document.querySelector('.page__footer');
-      if (!foot || document.getElementById('pc-stamp')) return;
-      var s = document.createElement('div');
-      s.id = 'pc-stamp';
-      s.style.cssText = 'font-size:11px;color:#9ba1a6;text-align:center;' +
-                        'padding:2px 0 8px;cursor:pointer;';
-      s.textContent = 'popup-v3 · ' +
-        '{{ site.github.build_revision | slice: 0, 7 }}' + ' · tap to test';
-      foot.appendChild(s);
-      s.addEventListener('click', function (ev) {
+    /* ---- self-reporting badge: bright, fixed, high z-index, on <body> ---- */
+    function showBadge(text, isErr) {
+      var old = document.getElementById('pc-badge');
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      var b = document.createElement('div');
+      b.id = 'pc-badge';
+      b.style.cssText = 'position:fixed;bottom:10px;right:10px;z-index:2147483647;' +
+        'background:' + (isErr ? '#b00020' : '#0b2b12') + ';' +
+        'color:' + (isErr ? '#ffffff' : '#00ff66') + ';' +
+        'padding:8px 12px;font-size:13px;font-family:monospace;border-radius:6px;' +
+        'box-shadow:0 2px 10px rgba(0,0,0,.5);cursor:pointer;line-height:1.3;max-width:80vw;';
+      b.textContent = text;
+      b.addEventListener('click', function (ev) {
         ev.stopPropagation();
         dismissAll();
-        s.textContent = 'v3: closed ok ✓ ' + new Date().toLocaleTimeString();
-        setTimeout(function () {
-          s.textContent = 'popup-v3 · ' +
-            '{{ site.github.build_revision | slice: 0, 7 }}' + ' · tap to test';
-        }, 2500);
+        b.textContent = 'v4: closed ok \u2713 ' + new Date().toLocaleTimeString();
+        setTimeout(function () { b.textContent = 'popup-v4 \u00b7 tap to test'; }, 2000);
       });
+      (document.body || document.documentElement).appendChild(b);
     }
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', addStamp);
-    } else {
-      addStamp();
+
+    try {
+      showBadge('popup-v4 \u00b7 tap to test', false);
+    } catch (err) {
+      try { showBadge('v4 ERROR: ' + (err && err.message ? err.message : err), true); } catch (e) {}
     }
   })();
 </script>
