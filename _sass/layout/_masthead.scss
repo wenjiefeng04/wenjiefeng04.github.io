@@ -3,7 +3,7 @@
    ========================================================================== */
 
 .masthead {
-  position: fixed;
+  position: static;              /* was: position: fixed;  → phones now scroll with the page */
   background: var(--global-bg-color);
   height: fit-content;
   top: 0;
@@ -14,6 +14,10 @@
   -webkit-animation-delay: 0.15s;
           animation-delay: 0.15s;
   z-index: 20;
+
+  @include breakpoint($medium) {   /* ≥768px (tablet/desktop): keep the sticky top nav */
+    position: fixed;
+  }
 
   &::after {
     content: "";

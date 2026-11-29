@@ -1,3 +1,35 @@
 <script src="{{ base_path }}/assets/js/main.min.js"></script>
 
+<script>
+  /* Close the theme's pop-up menus as soon as the page scrolls.
+     Uses the theme's own toggle mechanism so re-opening still works. */
+  (function () {
+    'use strict';
+    function closeThemePopups() {
+      /* 1) Top nav menu (greedy-nav) dropdown */
+      var nav = document.querySelector('.greedy-nav');
+      if (nav) {
+        var drop = nav.querySelector('.hidden-links');
+        if (drop && !drop.classList.contains('hidden')) drop.classList.add('hidden');
+        nav.classList.remove('close');
+      }
+      /* 2) Profile "Follow" dropdown — only where it is a popup (width < 925px).
+         On desktop the profile list is always visible, so we never touch it there. */
+      if (window.matchMedia('(max-width: 924px)').matches) {
+        var au = document.querySelector('.author__urls');
+        if (au && getComputedStyle(au).display !== 'none') {
+          var btn = document.querySelector('.author__urls-wrapper button');
+          if (btn) btn.click();   /* the theme's own toggle -> closes cleanly, re-open works */
+        }
+      }
+    }
+    var ticking = false;
+    window.addEventListener('scroll', function () {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(function () { closeThemePopups(); ticking = false; });
+    }, { passive: true });
+  })();
+</script>
+
 {% include analytics.html %}

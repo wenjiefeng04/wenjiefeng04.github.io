@@ -13,8 +13,12 @@ body {
   background-color: var(--global-bg-color);
 
   margin: 0;
-  padding: $masthead-height 0 0;
+  padding: 0;
   padding-bottom: 9em;
+
+  @include breakpoint($medium) {   /* only reserve masthead space where it's actually fixed */
+    padding-top: $masthead-height;
+  }
   font-family: $global-font-family;
   line-height: 1.5;
 

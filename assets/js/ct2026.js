@@ -1,7 +1,8 @@
 /* Multi-year contribution-style tracker (2026 .. current year): year pills,
    daily notes, progress-bar sync.
    Data island #ct-data: one line per day  YYYY-MM-DD|task,task[, "# note text"]
-   Pure client-side: year grids, colors, tooltips, stats, Beijing-time "today". */
+   Pure client-side: year grids, colors, tooltips, stats, Beijing-time "today".
+   Live: ticking Beijing clock, auto data refresh after a new build. */
 (function () {
   'use strict';
   var dataEl = document.getElementById('ct-data');
@@ -61,7 +62,7 @@
   var START = '2026-11-20';
   var START_YEAR = 2026;
   var TOTAL_DAYS = 365;
-  var TASKS = ['exercise', 'study', 'diet', 'sleep'];
+  var TASKS = ['sleep', 'exercise', 'study', 'diet'];   // display order for the tooltip (item 1)
   var COLORS = ['#eac54f', '#9be9a8', '#40c463', '#30a14e', '#216e39'];
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var DOWS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -69,12 +70,15 @@
   var tip = document.getElementById('ct-tip');
   var stats = document.getElementById('ct-stats');
 
+  var DATA_POLL_MS = 5 * 60 * 1000;   // how often to check for a new build (ms) — lower = snappier
+
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
   function keyOf(d2) { return d2.getUTCFullYear() + '-' + pad(d2.getUTCMonth() + 1) + '-' + pad(d2.getUTCDate()); }
 
   /* "today" in Asia/Shanghai (UTC+8, no DST) — live in the visitor's browser */
   var TODAY = keyOf(new Date(Date.now() + 8 * 3600 * 1000));
   var CURRENT_YEAR = parseInt(TODAY.slice(0, 4), 10);
+  var normRaw = raw.replace(/\s+/g, ' ').trim();
 
   /* ---- markup for one year's grid (Sunday-first weeks, GitHub layout) ---- */
   function yearHTML(y) {
@@ -218,6 +222,11 @@
   });
   document.addEventListener('click', function () { pinned = null; hideTip(); });
 
+  /* (item 2) unpin + hide the day tooltip as soon as the page scrolls */
+  window.addEventListener('scroll', function () {
+    if (pinned) { pinned = null; hideTip(); }
+  }, { passive: true });
+
   /* ---- stats (all years); a "logged" day = a day with >= 1 task ---- */
   var logged = 0, tasksSum = 0, perfect = 0, k2, v;
   for (k2 in DATA) {
@@ -241,10 +250,7 @@
   stats.textContent = logged + 'd logged \u00b7 ' + tasksSum + ' tasks \u00b7 ' +
                       perfect + ' perfect \u00b7 streak ' + streak + 'd';
 
-  /* ---- sync the 365-day progress bar ----
-     Numerator = days since START on which the BAR_TASK task was logged.
-     Set BAR_TASK to re-target the bar: 'study', 'exercise', 'diet', 'sleep'
-     (or '' for "any task at all"). */
+  /* ---- sync the 365-day progress bar (BAR_TASK = the day's metric) ---- */
   var BAR_TASK = 'study';
   var pFill = document.getElementById('pbar-fill');
   if (pFill) {
@@ -252,16 +258,12 @@
       var el = document.getElementById(id);
       if (el) el.textContent = str;
     }
-
     var counted = 0;
     for (var dk in DATA) {
       if (!Object.prototype.hasOwnProperty.call(DATA, dk)) continue;
       if (dk < START) continue;
-      if (!BAR_TASK) {
-        if (DATA[dk].t.length > 0) counted++;
-      } else if (DATA[dk].t.indexOf(BAR_TASK) >= 0) {
-        counted++;
-      }
+      if (!BAR_TASK) { if (DATA[dk].t.length > 0) counted++; }
+      else if (DATA[dk].t.indexOf(BAR_TASK) >= 0) counted++;
     }
     if (counted > TOTAL_DAYS) counted = TOTAL_DAYS;
 
@@ -270,15 +272,39 @@
 
     var ds = String(counted);
     while (ds.length < 3) ds = '0' + ds;
-    var pctVal = Math.round(counted * 10000 / TOTAL_DAYS) / 100; // 0, 0.27, ..., 100
+    var pctVal = Math.round(counted * 10000 / TOTAL_DAYS) / 100;
 
     setText('pbar-day', ds + '/' + TOTAL_DAYS);
     setText('pbar-pct', pctVal + '%');
     setText('pbar-remaining', (TOTAL_DAYS - counted) + 'd to go');
-
-    /* live Beijing-time clock: proof the script ran */
-    var bj = new Date(Date.now() + 8 * 3600 * 1000);
-    setText('pbar-clock', bj.getUTCFullYear() + '-' + pad(bj.getUTCMonth() + 1) + '-' +
-      pad(bj.getUTCDate()) + ' ' + pad(bj.getUTCHours()) + ':' + pad(bj.getUTCMinutes()) + ' Beijing');
+    updateClock();   // (item 3) render the clock now; the interval below keeps it ticking
   }
+
+  /* ---- (item 3) live Beijing clock + automatic refresh ---- */
+  function updateClock() {
+    var el = document.getElementById('pbar-clock');
+    if (!el) return;
+    var bj = new Date(Date.now() + 8 * 3600 * 1000);
+    el.textContent = bj.getUTCFullYear() + '-' + pad(bj.getUTCMonth() + 1) + '-' + pad(bj.getUTCDate()) +
+      ' ' + pad(bj.getUTCHours()) + ':' + pad(bj.getUTCMinutes()) + ':' + pad(bj.getUTCSeconds()) + ' Beijing';
+  }
+  function fetchIsland() {
+    return fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' })
+      .then(function (resp) { return resp.text(); })
+      .then(function (html) {
+        var mm = html.match(/id="ct-data"[^>]*>([\s\S]*?)<\/pre>/);
+        return mm ? mm[1].replace(/\s+/g, ' ').trim() : null;
+      })
+      .catch(function () { return null; });
+  }
+
+  setInterval(updateClock, 1000);            // tick the Beijing clock every second
+  setInterval(function () {                   // Beijing date rolled over (midnight) -> rebuild
+    if (keyOf(new Date(Date.now() + 8 * 3600 * 1000)) !== TODAY) location.reload();
+  }, 1000);
+  setInterval(function () {                   // a new build finished -> refresh automatically
+    fetchIsland().then(function (fresh) {
+      if (fresh !== null && fresh !== normRaw) location.reload();
+    });
+  }, DATA_POLL_MS);
 })();
